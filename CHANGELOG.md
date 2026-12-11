@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-11
+
+### Added
+
+- Start face recognition on the lock screen with a click anywhere or a custom
+  keyboard shortcut. Turn it on in **macOS Session** and use Ctrl, Option,
+  Shift or Command, alone or in combination. The option is off by default.
+  After a failed scan, click again or repeat the shortcut to retry.
+  ([#25](https://github.com/Lorenzo-Coslado/macos-faceid/issues/25))
+
 ## [1.4.1] - 2026-12-11
 
 ### Fixed

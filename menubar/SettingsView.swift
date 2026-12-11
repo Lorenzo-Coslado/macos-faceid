@@ -3,6 +3,7 @@
 // C'est ce que voit l'utilisateur quand il ouvre l'app. Elle commence par répondre à la
 // question « est-ce que ça marche ? » et donne accès aux réglages de chaque fonction.
 import SwiftUI
+import Carbon.HIToolbox
 
 struct SettingsView: View {
     static let size = CGSize(width: 460, height: 486)
@@ -434,6 +435,19 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }.toggleStyle(.switch).tint(Brand.green)
+                }
+                Toggle(isOn: $settings.scanOnLockInput) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("set.lockscreen.input"))
+                        Text(L("set.lockscreen.input.help"))
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.toggleStyle(.switch).tint(Brand.green)
+                if settings.scanOnLockInput {
+                    LockScreenShortcutRecorder(shortcut: $settings.lockScreenShortcut)
+                }
+                if settings.hud {
                     LockScreenDisplaysView(displays: fusionDisplays,
                                            selection: $settings.lockHUDDisplay.onChange(applyDaemon))
                 }
@@ -725,6 +739,111 @@ struct SettingsView: View {
                 Uninstaller.quitOnly()
             }
         }
+    }
+}
+
+private struct LockScreenShortcutRecorder: View {
+    @Binding var shortcut: LockScreenShortcut
+    @State private var monitor: Any?
+    @State private var pressedModifiers: CGEventFlags = []
+    @State private var invalidShortcut = false
+    @State private var waitForRelease = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(L("set.lockscreen.shortcut"))
+                Spacer()
+                if monitor == nil && shortcut != .defaultShortcut {
+                    Button(L("set.lockscreen.shortcut.reset")) { shortcut = .defaultShortcut }
+                        .buttonStyle(.link)
+                }
+                Button {
+                    if monitor == nil { startRecording() } else { stopRecording() }
+                } label: {
+                    if monitor == nil {
+                        HStack(spacing: 4) {
+                            ForEach(shortcut.keyTitles, id: \.self) { title in
+                                Text(title)
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(Brand.ink)
+                                    .padding(.horizontal, 6)
+                                    .frame(minWidth: 22, minHeight: 22)
+                                    .background(Brand.mint, in: RoundedRectangle(cornerRadius: 5))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .strokeBorder(Brand.statusGreen.opacity(0.24), lineWidth: 1)
+                                    }
+                            }
+                        }
+                    } else {
+                        Text(L("set.lockscreen.shortcut.record"))
+                            .font(.system(size: 11))
+                            .frame(minHeight: 22)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(L("set.lockscreen.shortcut"))
+                .accessibilityValue(monitor == nil ? spokenShortcut : L("set.lockscreen.shortcut.record"))
+            }
+            if invalidShortcut {
+                Text(L("set.lockscreen.shortcut.help"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onDisappear(perform: stopRecording)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            stopRecording()
+        }
+    }
+
+    private var spokenShortcut: String {
+        shortcut.keyTitles.map { title in
+            switch title {
+            case "⌥": return L("set.lockscreen.shortcut.option")
+            case "⇧": return L("set.lockscreen.shortcut.shift")
+            case "⌘": return L("set.lockscreen.shortcut.command")
+            default: return title
+            }
+        }.joined(separator: " + ")
+    }
+
+    private func startRecording() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            let modifiers = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
+                .intersection(LockScreenShortcut.modifierMask)
+            if event.type == .flagsChanged {
+                if waitForRelease {
+                    waitForRelease = !modifiers.isEmpty
+                    return event
+                }
+                if modifiers.isEmpty, let selection = LockScreenShortcut(modifiers: pressedModifiers) {
+                    shortcut = selection
+                    stopRecording()
+                } else if modifiers.rawValue.nonzeroBitCount >= pressedModifiers.rawValue.nonzeroBitCount {
+                    pressedModifiers = modifiers
+                }
+                return event
+            }
+            if event.keyCode == kVK_Escape {
+                stopRecording()
+            } else if !event.isARepeat {
+                pressedModifiers = []
+                invalidShortcut = true
+                waitForRelease = !modifiers.isEmpty
+            }
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        pressedModifiers = []
+        invalidShortcut = false
+        waitForRelease = false
     }
 }
 

@@ -174,6 +174,10 @@ final class Settings: ObservableObject {
         didSet { d.set(screenUnlockEnabled, forKey: "faceid.screenUnlock") }
     }
     @Published var scanOnHover: Bool { didSet { d.set(scanOnHover, forKey: "faceid.scanOnHover") } }
+    @Published var scanOnLockInput: Bool { didSet { d.set(scanOnLockInput, forKey: "faceid.scanOnLockInput") } }
+    @Published var lockScreenShortcut: LockScreenShortcut {
+        didSet { d.set(try? JSONEncoder().encode(lockScreenShortcut), forKey: "faceid.lockScreenShortcut") }
+    }
     @Published var lockHUDDisplay: String { didSet { d.set(lockHUDDisplay, forKey: "faceid.lockHUDDisplay") } }
     /// Index de la caméra, ou -1 pour laisser le moteur choisir (il évite alors
     /// l'iPhone appairé, que macOS expose comme caméra et place parfois en premier).
@@ -185,6 +189,9 @@ final class Settings: ObservableObject {
         hud = d.object(forKey: "faceid.hud") as? Bool ?? true
         screenUnlockEnabled = d.object(forKey: "faceid.screenUnlock") as? Bool ?? false
         scanOnHover = d.object(forKey: "faceid.scanOnHover") as? Bool ?? false
+        scanOnLockInput = d.bool(forKey: "faceid.scanOnLockInput")
+        lockScreenShortcut = d.data(forKey: "faceid.lockScreenShortcut")
+            .flatMap { try? JSONDecoder().decode(LockScreenShortcut.self, from: $0) } ?? .defaultShortcut
         lockHUDDisplay = d.string(forKey: "faceid.lockHUDDisplay") ?? FusionDisplay.automatic
         cameraIndex = d.object(forKey: "faceid.camera") as? Int ?? -1
     }

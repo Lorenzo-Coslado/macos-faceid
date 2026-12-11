@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 @main
 struct LockScreenTriggerTests {
@@ -50,6 +51,71 @@ struct LockScreenTriggerTests {
         precondition(policy.beginAutomatic(now: 42) == nil, "Do not overlap the previous daemon request")
         policy.finish(interrupted)
         precondition(policy.beginAutomatic(now: 46) != nil, "Preserve a confirmed reopening while the old scan drains")
+
+        func input(keys: UInt32 = 3, clicks: UInt32 = 7, shift: Bool = false,
+                   modifiers: CGEventFlags = []) -> LockScreenInput {
+            LockScreenInput(keyPresses: keys, clicks: clicks, modifiers: shift ? modifiers.union(.maskShift) : modifiers)
+        }
+        var interaction = LockScreenInputTrigger(initial: input(modifiers: [.maskCommand, .maskControl]))
+        precondition(!interaction.observe(input(), now: 1, canScan: true), "Releasing the lock shortcut is not a trigger")
+        precondition(!interaction.observe(input(shift: true), now: 2, canScan: true))
+        precondition(interaction.observe(input(), now: 2.1, canScan: true), "A Shift tap should trigger on release")
+        interaction.resetGesture(after: input(clicks: 8, shift: true))
+        precondition(!interaction.observe(input(clicks: 8), now: 3, canScan: true),
+                     "A click or Shift press during the scan must not retry")
+        precondition(!interaction.observe(input(clicks: 8, shift: true), now: 4, canScan: true))
+        precondition(interaction.observe(input(clicks: 8), now: 4.1, canScan: true),
+                     "A second Shift tap after a scan can retry on the same lock")
+        interaction.resetGesture(after: input(clicks: 8))
+        precondition(!interaction.observe(input(clicks: 9), now: 5, canScan: false))
+        precondition(interaction.observe(input(clicks: 9), now: 6, canScan: true),
+                     "A fresh click can retry after the animation finishes")
+        interaction.resetGesture(after: input(clicks: 9))
+        precondition(interaction.observe(input(clicks: 10), now: 7, canScan: true),
+                     "A further click can retry on the same lock")
+        interaction.resetGesture(after: input(keys: 4, clicks: 10))
+        precondition(!interaction.observe(input(keys: 4, clicks: 11), now: 8, canScan: true),
+                     "Typing during the scan must block interactive retries")
+
+        interaction = LockScreenInputTrigger(initial: input(shift: true))
+        precondition(!interaction.observe(input(), now: 1, canScan: true), "A key held across locking does not count")
+        precondition(!interaction.observe(input(shift: true), now: 2, canScan: true))
+        precondition(!interaction.observe(input(keys: 4), now: 2.1, canScan: true), "Shift used to type takes the password path")
+        precondition(!interaction.observe(input(keys: 4, clicks: 8), now: 3, canScan: true), "A later click may submit typed input")
+
+        interaction = LockScreenInputTrigger(initial: input())
+        precondition(!interaction.observe(input(clicks: 8), now: 1, canScan: false))
+        precondition(interaction.observe(input(clicks: 8), now: 1.5, canScan: true), "A click can wake the display before starting a scan")
+        interaction = LockScreenInputTrigger(initial: input())
+        precondition(!interaction.observe(input(clicks: 8), now: 1, canScan: false))
+        precondition(!interaction.observe(input(clicks: 8), now: 4, canScan: true), "Discard a stale wake click")
+        precondition(interaction.observe(input(clicks: 9), now: 5, canScan: true), "An expired gesture does not block a fresh one")
+        interaction = LockScreenInputTrigger(initial: input())
+        precondition(!interaction.observe(input(clicks: 8), now: 1, canScan: false))
+        precondition(!interaction.observe(input(keys: 4, clicks: 8), now: 1.5, canScan: true), "Typing cancels a pending click")
+
+        precondition(LockScreenShortcut(modifiers: []) == nil)
+        precondition(LockScreenShortcut(modifiers: .maskCommand)?.keyTitles == ["⌘"])
+        let controlShift = LockScreenShortcut(modifiers: [.maskControl, .maskShift])!
+        precondition(controlShift.keyTitles == ["CTRL", "⇧"])
+        let encoded = try! JSONEncoder().encode(controlShift)
+        precondition((try! JSONDecoder().decode(LockScreenShortcut.self, from: encoded)) == controlShift)
+        let oldShortcut = Data("{\"modifierBits\":\(controlShift.modifiers.rawValue),\"keyCode\":40,\"keyLabel\":\"k\"}".utf8)
+        let decoded = try? JSONDecoder().decode(LockScreenShortcut.self, from: oldShortcut)
+        precondition(decoded == nil, "An unsupported saved key must fall back to Shift, never silently change its meaning")
+
+        let modifierChord = LockScreenShortcut(modifiers: [.maskControl, .maskAlternate])!
+        interaction = LockScreenInputTrigger(initial: input(), shortcut: modifierChord)
+        precondition(!interaction.observe(input(modifiers: [.maskControl, .maskAlternate, .maskCommand]), now: 1, canScan: true))
+        precondition(!interaction.observe(input(modifiers: modifierChord.modifiers), now: 2, canScan: true))
+        precondition(!interaction.observe(input(), now: 3, canScan: true), "Releasing an unrelated chord cannot trigger a scan")
+        precondition(!interaction.observe(input(modifiers: modifierChord.modifiers), now: 4, canScan: true))
+        precondition(interaction.observe(input(), now: 5, canScan: true), "A modifier-only chord triggers on release")
+        interaction.resetGesture(after: input())
+        precondition(!interaction.observe(input(modifiers: modifierChord.modifiers), now: 6, canScan: true))
+        precondition(interaction.observe(input(), now: 7, canScan: true), "The recorded chord can retry")
+        interaction.resetGesture(after: input())
+        precondition(interaction.observe(input(clicks: 8), now: 8, canScan: true), "A click can also retry after a shortcut")
 
         let external = FusionDisplay(id: "EXTERNAL", isBuiltIn: false, position: CGPoint(x: 1920, y: 0))
         let internalPanel = FusionDisplay(id: "INTERNAL", isBuiltIn: true, position: .zero)

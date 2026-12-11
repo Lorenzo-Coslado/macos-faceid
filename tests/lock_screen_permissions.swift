@@ -14,6 +14,8 @@ final class Settings: ObservableObject {
     var screenUnlockEnabled = false
     var hud = false
     var scanOnHover = false
+    var scanOnLockInput = false
+    var lockScreenShortcut = LockScreenShortcut.defaultShortcut
     var lockHUDDisplay = FusionDisplay.automatic
     var env: [String: String] { [:] }
 }

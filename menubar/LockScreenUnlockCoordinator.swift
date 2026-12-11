@@ -84,6 +84,19 @@ enum LockScreenAccessibility {
     }
 }
 
+private extension LockScreenInput {
+    static var keyPressCount: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+
+    static var current: Self {
+        let flags = CGEventSource.flagsState(.hidSystemState).intersection(LockScreenShortcut.modifierMask)
+        return Self(keyPresses: keyPressCount,
+                    clicks: CGEventSource.counterForEventType(.hidSystemState, eventType: .leftMouseDown)
+                        &+ CGEventSource.counterForEventType(.hidSystemState, eventType: .rightMouseDown)
+                        &+ CGEventSource.counterForEventType(.hidSystemState, eventType: .otherMouseDown),
+                    modifiers: flags)
+    }
+}
+
 final class LockScreenUnlockCoordinator {
     // IOPM.h declares kIOPMMessageClamshellStateChange and kClamshellStateBit,
     // but the Swift SDK module does not import these symbols.
@@ -100,6 +113,8 @@ final class LockScreenUnlockCoordinator {
     private var refreshWork: DispatchWorkItem?
     private var standby: (process: Process, input: Pipe, preference: String, hover: Bool)?
     private var rearmAfter: TimeInterval = 0
+    private var lockInputTrigger: LockScreenInputTrigger?
+    private var lockInputTimer: Timer?
 
     func start() {
         guard !running else { return }
@@ -107,7 +122,7 @@ final class LockScreenUnlockCoordinator {
         systemSleeping = false
         wakeGraceUntil = 0
         let distributed = DistributedNotificationCenter.default()
-        distributed.addObserver(self, selector: #selector(receivedScreenLocked),
+        distributed.addObserver(self, selector: #selector(receivedSessionLocked),
                                 name: .init("com.apple.screenIsLocked"), object: nil)
         distributed.addObserver(self, selector: #selector(receivedScreenUnlocked),
                                 name: .init("com.apple.screenIsUnlocked"), object: nil)
@@ -142,6 +157,7 @@ final class LockScreenUnlockCoordinator {
         settingsObserver = nil
         refreshWork?.cancel()
         stopStandby()
+        resetLockInput()
         policy.setLocked(false)
         policy.invalidate()
         if lidObserver != 0 { IOObjectRelease(lidObserver); lidObserver = 0 }
@@ -174,6 +190,16 @@ final class LockScreenUnlockCoordinator {
         DispatchQueue.main.async { self.refresh(retries: 8) }
     }
 
+    @objc private func receivedSessionLocked() {
+        DispatchQueue.main.async {
+            if self.running && Settings.shared.scanOnLockInput && self.lockInputTrigger == nil {
+                let shortcut = Settings.shared.lockScreenShortcut
+                self.lockInputTrigger = LockScreenInputTrigger(initial: .current, shortcut: shortcut)
+            }
+            self.refresh(retries: 8)
+        }
+    }
+
     @objc private func receivedDisplayChange() {
         DispatchQueue.main.async { self.refresh() }
     }
@@ -183,6 +209,7 @@ final class LockScreenUnlockCoordinator {
             self.wakeGraceUntil = 0
             self.policy.setLocked(false)
             self.invalidateAppearance()
+            self.resetLockInput()
         }
     }
 
@@ -226,7 +253,10 @@ final class LockScreenUnlockCoordinator {
 
     private func refresh(retries: Int = 0, lidSnapshot: Bool? = nil) {
         guard running else { return }
+        let wasLocked = policy.isLocked
         policy.setLocked(sessionCanScan)
+        if !Settings.shared.scanOnLockInput || (wasLocked && !policy.isLocked) { resetLockInput() }
+        startLockInputTimerIfNeeded()
         let now = ProcessInfo.processInfo.systemUptime
         let closed = lidSnapshot ?? currentLidState()
         if policy.observeLid(closed: closed, now: now, resuming: systemSleeping || now < wakeGraceUntil),
@@ -252,6 +282,38 @@ final class LockScreenUnlockCoordinator {
         let work = DispatchWorkItem { [weak self] in self?.refresh(retries: retries) }
         refreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func pollLockInput() {
+        guard Settings.shared.scanOnLockInput, LockScreenDestination.sessionIsEligible else {
+            resetLockInput()
+            return
+        }
+        let input = LockScreenInput.current
+        let now = ProcessInfo.processInfo.systemUptime
+        let canScan = !systemSleeping && !policy.isBusy && !policy.hasPendingOpening
+            && now >= rearmAfter && FusionDisplay.hasAwakeScreen
+        let requested = lockInputTrigger?.observe(input, now: now, canScan: canScan) == true
+        if lockInputTrigger?.isWaiting != true { stopLockInputTimer() }
+        guard requested, sessionCanScan, let attempt = policy.beginManual() else { return }
+        scan(attempt, protectingKeyPressCount: input.keyPresses)
+    }
+
+    private func startLockInputTimerIfNeeded() {
+        guard policy.isLocked, !policy.isBusy, lockInputTrigger?.isWaiting == true, lockInputTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in self?.pollLockInput() }
+        lockInputTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopLockInputTimer() {
+        lockInputTimer?.invalidate()
+        lockInputTimer = nil
+    }
+
+    private func resetLockInput() {
+        stopLockInputTimer()
+        lockInputTrigger = nil
     }
 
     private func showStandby() {
@@ -298,34 +360,45 @@ final class LockScreenUnlockCoordinator {
         try? standby.input.fileHandleForWriting.close()
     }
 
-    private func scan(_ attempt: UInt64) {
+    private func scan(_ attempt: UInt64, protectingKeyPressCount: UInt32? = nil) {
         stopStandby()
+        stopLockInputTimer()
         let env = Settings.shared.env
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Run.faceid(["verify", "--lock"], env: env)
-            DispatchQueue.main.async { self.completeScan(attempt, result: result) }
+            DispatchQueue.main.async {
+                self.completeScan(attempt, result: result, protectingKeyPressCount: protectingKeyPressCount)
+            }
         }
     }
 
-    private func completeScan(_ attempt: UInt64, result: (code: Int32, out: String)) {
+    private func completeScan(_ attempt: UInt64, result: (code: Int32, out: String), protectingKeyPressCount: UInt32?) {
         refresh()
         let current = policy.isCurrent(attempt)
         if current, result.code == 0,
            result.out.split(whereSeparator: \.isWhitespace).contains("OK") {
             LockScreenPasswordDelivery.deliver(load: LoginPasswordStore.load, target: {
                 guard self.policy.isCurrent(attempt), !self.systemSleeping, self.sessionCanScan,
-                      FusionDisplay.hasAwakeScreen else { return nil }
-                return LockScreenDestination.current()
+                      FusionDisplay.hasAwakeScreen, let destination = LockScreenDestination.current() else { return nil }
+                if let protectingKeyPressCount {
+                    guard Settings.shared.scanOnLockInput,
+                          LockScreenInput.keyPressCount == protectingKeyPressCount else { return nil }
+                }
+                return destination
             }, post: Self.postPassword)
         }
         policy.finish(attempt)
         guard running else { return }
+        if lockInputTrigger?.isWaiting == true {
+            lockInputTrigger?.resetGesture(after: .current)
+        }
         if !current && policy.hasPendingOpening {
             refresh()
             return
         }
         // Give the daemon's success/failure animation time to retract before rearming.
         rearmAfter = ProcessInfo.processInfo.systemUptime + 1.65
+        startLockInputTimerIfNeeded()
         scheduleRefresh(delay: 1.65)
     }
 

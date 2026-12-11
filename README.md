@@ -125,6 +125,13 @@ the pointer on the button. With multiple displays connected, choose where the
 button appears by clicking a display under **Lock Screen**. Mugshot uses the built-in
 display by default and switches to the primary display when the built-in one is unavailable.
 
+Turn on **Start recognition with a shortcut or a click** to start a scan with
+your keyboard shortcut (Shift by default) or by clicking anywhere on the lock
+screen. Click the shortcut in **macOS Session** to record one or more of Ctrl,
+Option, Shift and Command.
+Repeat the gesture after a failed scan to try again. If you start typing your
+password, Mugshot lets you finish entering it.
+
 Mugshot can unlock an existing session using the saved password. **It cannot
 unlock FileVault or perform the first login after a restart.** This feature is off
 by default. Disabling it deletes the saved password.
