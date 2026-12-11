@@ -3,13 +3,13 @@
     <channel>
         <title>Mugshot</title>
         <item>
-            <title>1.4.1</title>
-            <pubDate>Fri, 11 Dec 2026 04:07:41 +0100</pubDate>
-            <sparkle:version>22</sparkle:version>
-            <sparkle:shortVersionString>1.4.1</sparkle:shortVersionString>
+            <title>1.4.2</title>
+            <pubDate>Fri, 11 Dec 2026 19:22:49 +0100</pubDate>
+            <sparkle:version>26</sparkle:version>
+            <sparkle:shortVersionString>1.4.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/Lorenzo-Coslado/macos-faceid/releases/download/v1.4.1/Mugshot.dmg" length="92907765" type="application/octet-stream" sparkle:edSignature="hB3vk0y0/GTGEoCspYp9t3oCVxo1DY2V+EjcVconvGyLnQKw6Amzbt0lo1ddkoEWzFEO6SoBPI+jA61Dc5fjBA=="/>
+            <enclosure url="https://github.com/Lorenzo-Coslado/macos-faceid/releases/download/v1.4.2/Mugshot.dmg" length="92962277" type="application/octet-stream" sparkle:edSignature="blV9/aq7ohOxvE+1jpkDfPm0AJv9uRhV5P0RJaNqCK8bQE6mWKScsE+H86lJVEUHQ2Bi23MZUc+0pNnIMwtlAA=="/>
         </item>
     </channel>
 </rss>
