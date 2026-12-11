@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+
+### Changed
+
+- Redesigned the native Mugshot home window. The recognition test, enrollment
+  status and Terminal controls are now available from the home screen.
+- Adding a face appearance previews glasses, a moustache and a cap on the
+  original Mugshot icon. The interface respects macOS Reduce Motion.
+
+### Fixed
+
+- Manually locking the Mac keeps the camera idle until you choose **Unlock with
+  Mugshot**. You can enable hover to start a scan. Opening the MacBook lid still
+  starts recognition automatically when the session is locked.
+- Fusion uses the built-in display by default, even when an external display
+  is primary. Choose a different display in Session macOS when multiple displays
+  are available. ([#25](https://github.com/Lorenzo-Coslado/macos-faceid/issues/25))
+
 ## [1.3.1] - 2026-11-09
 
 ### Fixed
@@ -277,7 +295,8 @@ checks and for adding the deployment-target audit ([#5](https://github.com/Loren
 - The PAM rule is `sufficient`: any failure falls back to the password, no lockout.
 - Face embeddings stay local and never leave the machine.
 
-[Unreleased]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.3.0...v1.3.1
 [1.1.0]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.0.2...v1.0.3

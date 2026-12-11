@@ -118,10 +118,16 @@ After enrollment, setup offers optional lock-screen unlock. You can also open
 
 <img src="assets/readme/setup.jpg" width="960" alt="Lock-screen setup after camera and Accessibility approval, waiting for the Mac login password" />
 
-When you lock an existing session, Mugshot can recognize your face and type the saved
-password into the lock screen. **It cannot unlock FileVault or perform the first
-login after a restart.** This feature is off by default. Disabling it deletes the
-saved password.
+Open your MacBook while the session is locked to start a scan automatically. When
+you lock the screen manually, click **Unlock with Mugshot** beneath the notch to
+start a scan. You can also enable starting recognition without a click by leaving
+the pointer on the button. With multiple displays connected, choose where the
+button appears by clicking a display under **Lock Screen**. Mugshot uses the built-in
+display by default and switches to the primary display when the built-in one is unavailable.
+
+Mugshot can unlock an existing session using the saved password. **It cannot
+unlock FileVault or perform the first login after a restart.** This feature is off
+by default. Disabling it deletes the saved password.
 
 <img src="assets/readme/fusion-lock.gif" width="960" alt="Illustrated locked macOS session with the Fusion notch animation scanning and confirming recognition" />
 

@@ -6,7 +6,12 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cd "$HERE"
 swiftc -swift-version 5 -module-cache-path "$STAGE/cache" \
-  menubar/LockScreenUnlockCoordinator.swift tests/lock_screen_permissions.swift \
+  menubar/LockScreenTriggerPolicy.swift helpers/FusionDisplay.swift tests/lock_screen_triggers.swift \
+  -framework AppKit -o "$STAGE/triggers"
+"$STAGE/triggers"
+swiftc -swift-version 5 -module-cache-path "$STAGE/cache" \
+  menubar/LockScreenUnlockCoordinator.swift menubar/LockScreenTriggerPolicy.swift helpers/FusionDisplay.swift \
+  tests/lock_screen_permissions.swift \
   -framework AppKit -framework ApplicationServices -o "$STAGE/permissions"
 "$STAGE/permissions"
 swiftc -swift-version 5 -module-cache-path "$STAGE/cache" \

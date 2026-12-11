@@ -1,13 +1,14 @@
 // SettingsView.swift — la fenêtre principale de Mugshot.
 //
 // C'est ce que voit l'utilisateur quand il ouvre l'app. Elle commence par répondre à la
-// seule question qui compte — « est-ce que ça marche ? » — et met l'action qui débloque
-// la situation juste à côté de la réponse. L'ancienne version alignait des réglages sans
-// jamais dire si l'ensemble fonctionnait.
+// question « est-ce que ça marche ? » et donne accès aux réglages de chaque fonction.
 import SwiftUI
 
 struct SettingsView: View {
+    static let size = CGSize(width: 460, height: 486)
+
     @ObservedObject var settings = Settings.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var setup = SetupFlow()
     @StateObject private var lockSetup = LockScreenSetupFlow()
     var onEnroll: (_ appending: Bool) -> Void
@@ -22,41 +23,57 @@ struct SettingsView: View {
     @State private var testResult: TestResult?
     @State private var isTesting = false
     @State private var accessibilityTrusted = LockScreenAccessibility.isTrusted
+    @State private var hasPassword = false
+    @State private var page: Page?
     // Listé une fois : brancher un iPhone pendant que la fenêtre est ouverte est rare,
     // et ré-interroger AVFoundation à chaque rendu réveillerait le téléphone.
     @State private var cameras = Cameras.list()
+    @State private var fusionDisplays = FusionDisplay.available()
 
     struct TestResult { let ok: Bool; let detail: String }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
-            statusBanner
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    faceSection
-                    sudoSection
-                    lockScreenSection
-                    behaviourSection
-                    if !note.isEmpty {
-                        Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(24)
+    private enum Page: Hashable {
+        case face, session, preferences
+
+        static let homePages: [Self] = [.face, .session]
+
+        var title: String {
+            switch self {
+            case .face: return L("home.face")
+            case .session: return L("home.session")
+            case .preferences: return L("set.title")
             }
-            // Hors du défilement : ce sont des commandes de la fenêtre, pas du contenu.
-            // Dans le ScrollView, « Désinstaller » restait sous la ligne de flottaison —
-            // invisible à celui qui cherche justement comment s'en débarrasser.
-            Divider()
-            footer
         }
-        .frame(width: 460, height: 620)
-        .background(VisualEffect().ignoresSafeArea())
+
+        var glyph: MugshotGlyph {
+            switch self {
+            case .face: return .face
+            case .session: return .session
+            case .preferences: return .preferences
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if let page {
+                detailPage(page)
+                    .transition(pageTransition(.trailing))
+                    .id(page)
+            } else {
+                home
+                    .transition(pageTransition(.leading))
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipped()
+        .background(Brand.surface.ignoresSafeArea())
+        .tint(Brand.statusGreen)
+        .onExitCommand { if page != nil { navigate(to: nil) } }
         .onAppear {
             refreshStatus()
             resumeLockSetup()
+            fusionDisplays = FusionDisplay.available()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             accessibilityTrusted = LockScreenAccessibility.isTrusted
@@ -70,6 +87,9 @@ struct SettingsView: View {
             // Réglages Système, l'interface doit refléter la nouvelle valeur sans
             // demander de fermer puis rouvrir la fenêtre.
             refreshStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            fusionDisplays = FusionDisplay.available()
         }
         .sheet(isPresented: $showingSetup) {
             SetupSheet(flow: setup) {
@@ -85,55 +105,221 @@ struct SettingsView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            if let img = Brand.logo() {
-                Image(nsImage: img).resizable().frame(width: 46, height: 46)
+    private var home: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                statusHero
+                    .padding(.top, 27)
+                    .padding(.bottom, 23)
+                VStack(spacing: 0) {
+                    Divider()
+                    ForEach(Page.homePages, id: \.self) { destination in
+                        let status = homeStatus(for: destination)
+                        Button { navigate(to: destination) } label: {
+                            Label {
+                                HStack(spacing: 9) {
+                                    Text(destination.title)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 8)
+                                    Text(status.title)
+                                        .foregroundStyle(status.color)
+                                        .multilineTextAlignment(.trailing)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .contentTransition(.opacity)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .accessibilityHidden(true)
+                                }
+                            } icon: {
+                                MugshotIcon(glyph: destination.glyph, size: 19)
+                            }
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(MugshotRowButton())
+                        .accessibilityLabel(destination.title)
+                        .accessibilityValue(status.title)
+                        Divider()
+                    }
+                    terminalRow
+                    Divider()
+                }
+                HStack {
+                    if !note.isEmpty {
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button { navigate(to: .preferences) } label: {
+                        MugshotIcon(glyph: .preferences, size: 17)
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.large)
+                    .accessibilityLabel(L("set.title"))
+                    .help(L("set.title"))
+                    .keyboardShortcut(",", modifiers: .command)
+                }
+                .padding(.top, 8)
+                .padding(.trailing, 4)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Mugshot").font(.system(size: 19, weight: .bold))
-                Text(L("app.subtitle"))
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
-            }
-            Spacer()
+            .padding(.horizontal, 26)
+            .padding(.bottom, 12)
         }
-        .padding(.horizontal, 24).padding(.vertical, 18)
     }
 
-    private var statusBanner: some View {
-        HStack(spacing: 12) {
-            if isTesting {
-                ProgressView().controlSize(.small).frame(width: 18, height: 18)
+    private var terminalRow: some View {
+        HStack(spacing: 9) {
+            Label {
+                Text(L("menu.capability.terminal"))
+            } icon: {
+                MugshotIcon(glyph: .terminal, size: 19)
+            }
+            Spacer(minLength: 8)
+            if busy {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(L("menu.capability.terminal"))
+            } else if sudoActive {
+                Menu {
+                    Button(L("set.sudo.disable"), role: .destructive, action: disableSudo)
+                } label: {
+                    Text(L("home.terminal.on"))
+                }
+                .menuStyle(.borderlessButton)
+                .foregroundStyle(Brand.statusGreen)
+                .fixedSize()
+                .accessibilityLabel(L("set.section.sudo"))
+                .accessibilityValue(L("home.terminal.on"))
+                .help(L("set.sudo.desc"))
             } else {
-                Image(systemName: bannerIcon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(bannerReady ? Brand.green : .orange)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(bannerTitle).font(.system(size: 13, weight: .semibold))
-                Text(bannerDetail).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if !isTesting, let (label, action) = bannerAction {
-                Button(label, action: action).tint(Brand.green)
+                Button(L("banner.nosudo.action"), action: beginSetup)
+                    .buttonStyle(.borderless)
+                    .tint(Brand.statusGreen)
+                    .help(L("set.sudo.desc"))
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 14)
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
+        .frame(minHeight: 40)
+    }
+
+    private var statusHero: some View {
+        VStack(spacing: 13) {
+            MugshotWelcomeMark(testing: isTesting, result: testResult?.ok)
+            VStack(spacing: 6) {
+                Text(bannerTitle)
+                    .font(.system(size: 25, weight: .semibold))
+                    .foregroundStyle(Brand.ink)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if showsBannerDetail {
+                    Text(bannerDetail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                }
+            }
+            .contentTransition(.opacity)
+            HStack {
+                if isTesting {
+                    ProgressView().controlSize(.small)
+                        .frame(height: 36)
+                        .accessibilityLabel(bannerTitle)
+                } else {
+                    let (label, action) = bannerAction
+                    Button(label, action: action)
+                        .buttonStyle(MugshotPrimaryButton())
+                        .disabled(busy)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isTesting)
+        }
+        .frame(maxWidth: .infinity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: bannerTitle)
+    }
+
+    private func homeStatus(for destination: Page) -> (title: String, color: Color) {
+        switch destination {
+        case .face:
+            return enrolled ? (L("home.enrolled"), Brand.statusGreen)
+                            : (L("menu.capability.setup"), .secondary)
+        case .session:
+            if lockReady { return (L("home.session.on"), Brand.statusGreen) }
+            if lockConfigured { return (L("set.lockscreen.permission"), .secondary) }
+            return (L("menu.capability.setup"), .secondary)
+        case .preferences:
+            return ("", .secondary)
+        }
+    }
+
+    private func detailPage(_ page: Page) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button { navigate(to: nil) } label: {
+                    Label(L("home.back"), systemImage: "chevron.left")
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 13, weight: .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 25)
+            .padding(.vertical, 15)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 10) {
+                        MugshotIcon(glyph: page.glyph, size: 21)
+                            .foregroundStyle(Brand.statusGreen)
+                        Text(page.title)
+                            .font(.system(size: 22, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    Divider()
+                    switch page {
+                    case .face: faceSection
+                    case .session: lockScreenSection
+                    case .preferences: behaviourSection
+                    }
+                    if !note.isEmpty {
+                        Text(note).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(25)
+            }
+            if page == .preferences {
+                Divider()
+                footer
+            }
+        }
+    }
+
+    private func navigate(to destination: Page?) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.23)) {
+            page = destination
+        }
+    }
+
+    private func pageTransition(_ edge: Edge) -> AnyTransition {
+        reduceMotion ? .identity : .offset(x: edge == .leading ? -24 : 24).combined(with: .opacity)
     }
 
     private var lockConfigured: Bool {
-        settings.screenUnlockEnabled && LoginPasswordStore.isConfigured
+        settings.screenUnlockEnabled && hasPassword
     }
-    private var lockReady: Bool { lockConfigured && accessibilityTrusted }
-    private var bannerReady: Bool {
-        if let result = testResult { return result.ok }
-        return enrolled && sudoActive && (!lockConfigured || lockReady)
-    }
-    private var bannerIcon: String {
-        if let result = testResult {
-            return result.ok ? "checkmark.seal.fill" : "xmark.circle.fill"
-        }
-        return bannerReady ? "checkmark.seal.fill" : "exclamationmark.circle.fill"
+    private var lockReady: Bool { enrolled && lockConfigured && accessibilityTrusted }
+    private var showsBannerDetail: Bool {
+        isTesting || testResult != nil || !enrolled || (lockConfigured && !accessibilityTrusted)
+            || (!sudoActive && !lockReady)
     }
     private var bannerTitle: String {
         if isTesting { return L("banner.testing.title") }
@@ -142,7 +328,7 @@ struct SettingsView: View {
         }
         if !enrolled { return L("banner.noface.title") }
         if lockConfigured && !accessibilityTrusted { return L("set.lockscreen.permission") }
-        if !sudoActive { return L("banner.nosudo.title") }
+        if !sudoActive && !lockReady { return L("banner.nosudo.title") }
         return L("banner.ready.title")
     }
     private var bannerDetail: String {
@@ -157,40 +343,41 @@ struct SettingsView: View {
         if !sudoActive { return L("banner.nosudo.detail") }
         return L("banner.ready.detail")
     }
-    private var bannerAction: (String, () -> Void)? {
+    private var bannerAction: (String, () -> Void) {
         if !enrolled { return (L("set.face.setup"), { onEnroll(false) }) }
         if lockConfigured && !accessibilityTrusted {
             return (L("set.lockscreen.accessibility.short"), openAccessibilitySettings)
         }
-        if !sudoActive { return (L("banner.nosudo.action"), beginSetup) }
+        if !sudoActive && !lockReady { return (L("banner.nosudo.action"), beginSetup) }
         return (L("banner.ready.action"), runTest)
     }
 
     // ---- section visage ----
     private var faceSection: some View {
-        section(L("set.section.face")) {
+        panel {
             HStack {
                 Label(enrolled ? L("set.face.yes") : L("set.face.no"),
                       systemImage: enrolled ? "checkmark.circle.fill" : "person.crop.circle.badge.questionmark")
-                    .foregroundStyle(enrolled ? Brand.green : .secondary)
+                    .foregroundStyle(enrolled ? Brand.statusGreen : .secondary)
                 Spacer()
                 Button(enrolled ? L("set.face.reenroll") : L("set.face.setup")) {
                     onEnroll(false)
-                }.tint(Brand.green)
+                }
             }
             if enrolled {
-                HStack(spacing: 6) {
+                Divider()
+                VStack(spacing: 12) {
+                    MugshotAppearancePreview(size: 86)
                     Button(L("set.face.append")) { onEnroll(true) }
-                        .buttonStyle(.link).tint(Brand.green)
-                    Text(L("set.face.append.desc"))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                    Spacer()
+                        .buttonStyle(MugshotPrimaryButton())
                 }
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity)
             }
             if let r = testResult {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: r.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(r.ok ? Brand.green : .orange)
+                        .foregroundStyle(r.ok ? Brand.statusGreen : .orange)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.ok ? L("notify.test.ok") : L("notify.test.fail"))
                             .font(.system(size: 12, weight: .medium))
@@ -209,40 +396,19 @@ struct SettingsView: View {
         }
     }
 
-    private var sudoSection: some View {
-        section(L("set.section.sudo")) {
-            HStack {
-                Label(sudoActive ? L("set.sudo.on") : L("set.sudo.off"),
-                      systemImage: sudoActive ? "checkmark.circle.fill" : "circle.dashed")
-                    .foregroundStyle(sudoActive ? Brand.green : .secondary)
-                Spacer()
-                if sudoActive {
-                    Button(L("set.sudo.disable")) { disableSudo() }
-                        .disabled(busy)
-                } else {
-                    Button(L("banner.nosudo.action"), action: beginSetup)
-                        .tint(Brand.green).disabled(busy)
-                }
-            }
-            Text(L("set.sudo.desc"))
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-        }
-    }
-
     private var lockScreenSection: some View {
-        section(L("set.section.lockscreen")) {
+        panel {
             HStack {
                 Label(lockScreenStatus,
                       systemImage: lockReady ? "lock.open.fill"
                       : (lockConfigured ? "exclamationmark.triangle.fill" : "lock.fill"))
-                    .foregroundStyle(lockReady ? Brand.green
+                    .foregroundStyle(lockReady ? Brand.statusGreen
                                      : (lockConfigured ? Color.orange : .secondary))
                 Spacer()
                 if lockConfigured {
                     Button(L("set.lockscreen.disable"), action: disableLockScreenUnlock)
                 } else {
                     Button(L("set.lockscreen.configure"), action: configureLockScreenUnlock)
-                        .tint(Brand.green)
                 }
             }
             Text(L("set.lockscreen.desc"))
@@ -253,18 +419,38 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.link).tint(.orange)
             }
+            if lockConfigured {
+                Divider()
+                Text(L("set.lockscreen.lid.behavior"))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                if settings.hud {
+                    Text(L("set.lockscreen.click.behavior"))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Toggle(isOn: $settings.scanOnHover) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("set.lockscreen.hover"))
+                            Text(L("set.lockscreen.hover.help"))
+                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }.toggleStyle(.switch).tint(Brand.green)
+                    LockScreenDisplaysView(displays: fusionDisplays,
+                                           selection: $settings.lockHUDDisplay.onChange(applyDaemon))
+                }
+            }
         }
     }
 
     private var lockScreenStatus: String {
         if lockReady { return L("set.lockscreen.on") }
+        if lockConfigured && !enrolled { return L("set.face.no") }
         if lockConfigured { return L("set.lockscreen.permission") }
         return L("set.lockscreen.off")
     }
 
     // ---- section comportement ----
     private var behaviourSection: some View {
-        section(L("set.section.behavior")) {
+        panel {
             VStack(alignment: .leading, spacing: 16) {
                 Toggle(isOn: $settings.modal.onChange(applyDaemon)) {
                     Text(L("set.behavior.modal"))
@@ -296,8 +482,12 @@ struct SettingsView: View {
                     NSWorkspace.shared.open(URL(string:
                         "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
                 } label: {
-                    Label(L("set.behavior.camera.system"), systemImage: "camera")
-                }.buttonStyle(.link).tint(Brand.green)
+                    Label {
+                        Text(L("set.behavior.camera.system"))
+                    } icon: {
+                        MugshotIcon(glyph: .camera, size: 16)
+                    }
+                }.buttonStyle(.link).tint(Brand.statusGreen)
             }
         }
     }
@@ -348,7 +538,7 @@ struct SettingsView: View {
     private var footer: some View {
         HStack(spacing: 14) {
             Button(L("set.diagnose")) { copyDiagnostics() }
-                .buttonStyle(.link).tint(Brand.green)
+                .buttonStyle(.link).tint(Brand.statusGreen)
             Spacer()
             Button(L("uninstall.action")) { confirmUninstall() }
                 .buttonStyle(.link).tint(.red)
@@ -357,13 +547,11 @@ struct SettingsView: View {
         .padding(.horizontal, 24).padding(.vertical, 12)
     }
 
-    private func section<Content: View>(_ title: String,
-                                        @ViewBuilder _ content: () -> Content) -> some View {
+    private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // ---- actions ----
@@ -371,6 +559,7 @@ struct SettingsView: View {
         sudoActive = Status.sudoActive
         enrolled = Status.enrolled
         accessibilityTrusted = LockScreenAccessibility.isTrusted
+        hasPassword = settings.screenUnlockEnabled && LoginPasswordStore.isConfigured
     }
 
     private func applyDaemon() { onApply() }
@@ -398,6 +587,7 @@ struct SettingsView: View {
     private func disableLockScreenUnlock() {
         settings.screenUnlockEnabled = false
         _ = LoginPasswordStore.delete()
+        hasPassword = false
         note = L("set.lockscreen.disabled")
     }
 
@@ -535,6 +725,73 @@ struct SettingsView: View {
                 Uninstaller.quitOnly()
             }
         }
+    }
+}
+
+private struct MugshotWelcomeMark: View {
+    let testing: Bool
+    let result: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arrived = false
+    @State private var pointer: CGPoint?
+
+    private let markFrame: CGFloat = 136
+    private var hovering: Bool { pointer != nil && !reduceMotion && !testing }
+    private var attraction: CGSize {
+        guard hovering, let pointer else { return .zero }
+        let center = markFrame / 2
+        return CGSize(width: (pointer.x - center) * 0.05, height: (pointer.y - center) * 0.04 - 1)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            MugshotMascot(size: 132)
+                .shadow(color: Brand.statusGreen.opacity(0.16), radius: 12, x: 0, y: 6)
+                .rotationEffect(.degrees(reduceMotion || testing || hovering ? 0 : -4))
+                .scaleEffect(reduceMotion ? 1 : (arrived ? (hovering ? 1.025 : 1) : 0.95))
+                .offset(attraction)
+                .frame(width: markFrame, height: markFrame)
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    guard !reduceMotion else { return }
+                    switch phase {
+                    case .active(let location): pointer = location
+                    case .ended: pointer = nil
+                    }
+                }
+
+            if let result {
+                Image(systemName: result ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(result ? Brand.statusGreen : Color.orange)
+                    .offset(x: 2, y: 5)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.72), value: arrived)
+        .animation(reduceMotion ? nil : .spring(response: 0.27, dampingFraction: 0.82), value: pointer)
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { pointer = nil }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: testing)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.72), value: result)
+        .onAppear { arrived = true }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct MugshotRowButton: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Brand.statusGreen.opacity(configuration.isPressed ? 0.09 : hovering ? 0.045 : 0))
+            }
+            .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovering)
     }
 }
 

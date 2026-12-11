@@ -92,11 +92,73 @@ enum Brand {
     static let green = Color(red: 0.525, green: 0.910, blue: 0.541)
     static let greenNS = NSColor(red: 0.525, green: 0.910, blue: 0.541, alpha: 1)
     static let ink = Color(red: 0.06, green: 0.06, blue: 0.07)
+    static let statusGreen = Color(red: 0.10, green: 0.40, blue: 0.20)
+    static let paper = Color(red: 0.982, green: 0.985, blue: 0.983)
+    static let mint = Color(red: 0.92, green: 0.968, blue: 0.939)
 
-    static func logo() -> NSImage? {
-        if let p = Bundle.main.path(forResource: "faceid-icon", ofType: "png"),
-           let i = NSImage(contentsOfFile: p) { return i }
-        return NSApp.applicationIconImage
+    static var actionFill: LinearGradient {
+        LinearGradient(colors: [
+            Color(red: 0.88, green: 0.95, blue: 0.89),
+            Color(red: 0.81, green: 0.91, blue: 0.83)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static var surface: some View {
+        ZStack {
+            LinearGradient(colors: [.white, paper], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [mint, mint.opacity(0)], center: .init(x: 0.38, y: 0.03),
+                           startRadius: 10, endRadius: 305)
+            RadialGradient(colors: [Color(red: 0.87, green: 0.95, blue: 0.92).opacity(0.48), .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 260)
+            if let grain {
+                Image(decorative: grain, scale: 2)
+                    .resizable(resizingMode: .tile)
+                    .interpolation(.none)
+                    .blendMode(.softLight)
+                    .opacity(0.09)
+            }
+        }
+        .compositingGroup()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    // One cached tile, independent of the window size and its animation frames.
+    private static let grain: CGImage? = {
+        let side = 256
+        var state: UInt64 = 1717
+        let pixels = (0..<(side * side)).map { _ in
+            state = state &* 2_862_933_555_777_941_757 &+ 3_037_000_493
+            return UInt8(truncatingIfNeeded: state >> 32)
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8,
+                       bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }()
+}
+
+struct MugshotPrimaryButton: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(Brand.ink)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 31)
+            .padding(.vertical, 2)
+            .background(Brand.actionFill.opacity(isEnabled ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Brand.statusGreen.opacity(configuration.isPressed ? 0.22 : 0.09))
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.23, dampingFraction: 0.72),
+                       value: configuration.isPressed)
     }
 }
 
@@ -111,6 +173,8 @@ final class Settings: ObservableObject {
     @Published var screenUnlockEnabled: Bool {
         didSet { d.set(screenUnlockEnabled, forKey: "faceid.screenUnlock") }
     }
+    @Published var scanOnHover: Bool { didSet { d.set(scanOnHover, forKey: "faceid.scanOnHover") } }
+    @Published var lockHUDDisplay: String { didSet { d.set(lockHUDDisplay, forKey: "faceid.lockHUDDisplay") } }
     /// Index de la caméra, ou -1 pour laisser le moteur choisir (il évite alors
     /// l'iPhone appairé, que macOS expose comme caméra et place parfois en premier).
     @Published var cameraIndex: Int { didSet { d.set(cameraIndex, forKey: "faceid.camera") } }
@@ -120,13 +184,16 @@ final class Settings: ObservableObject {
         modal = d.object(forKey: "faceid.modal") as? Bool ?? false
         hud = d.object(forKey: "faceid.hud") as? Bool ?? true
         screenUnlockEnabled = d.object(forKey: "faceid.screenUnlock") as? Bool ?? false
+        scanOnHover = d.object(forKey: "faceid.scanOnHover") as? Bool ?? false
+        lockHUDDisplay = d.string(forKey: "faceid.lockHUDDisplay") ?? FusionDisplay.automatic
         cameraIndex = d.object(forKey: "faceid.camera") as? Int ?? -1
     }
 
     var env: [String: String] {
         var e = ["FACEID_THRESHOLD": String(format: "%.2f", threshold),
                  "FACEID_MODAL": modal ? "1" : "0",
-                 "FACEID_HUD": hud ? "1" : "0"]
+                 "FACEID_HUD": hud ? "1" : "0",
+                 FusionDisplay.preferenceKey: lockHUDDisplay]
         if cameraIndex >= 0 { e["FACEID_CAMERA"] = String(cameraIndex) }
         return e
     }

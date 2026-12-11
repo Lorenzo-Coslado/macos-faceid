@@ -12,7 +12,7 @@
 //   --preview         -> démo native sans caméra ni authentification
 //
 // Compilation :
-//   swiftc -O -o faceid-hud faceid-hud.swift -framework AppKit -framework QuartzCore
+//   Voir scripts/build-helpers.sh.
 import AppKit
 import QuartzCore
 import Darwin
@@ -21,6 +21,8 @@ import Darwin
 private func CGSessionCopyCurrentDictionary() -> CFDictionary?
 
 private let requestedLockMode = CommandLine.arguments.contains("--lock")
+private let standbyMode = requestedLockMode && CommandLine.arguments.contains("--standby")
+private let hoverMode = standbyMode && CommandLine.arguments.contains("--hover")
 private let sessionIsLocked: Bool = {
     guard let values = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
     return values["CGSSessionScreenIsLocked"] as? Bool ?? false
@@ -85,7 +87,7 @@ final class LockScreenSpaceBridge {
     deinit { dlclose(library) }
 }
 
-let isFR = (Locale.preferredLanguages.first ?? "en").hasPrefix("fr")
+let isFR = (ProcessInfo.processInfo.environment["FACEID_LANG"] ?? Locale.preferredLanguages.first ?? "en").hasPrefix("fr")
 func T(_ en: String, _ fr: String) -> String { isFR ? fr : en }
 
 // ---------- couleurs et proportions de la variante Fusion ----------
@@ -195,6 +197,64 @@ final class ClickView: NSView {
     override func accessibilityPerformPress() -> Bool { onClick?(); return true }
 }
 
+final class StandbyView: NSView {
+    let target: CGRect
+    var onScan: (() -> Void)?
+    private var tracking: NSTrackingArea?
+    private var dwell: DispatchWorkItem?
+    private var hover = FusionHoverState()
+
+    init(frame: CGRect, target: CGRect) {
+        self.target = target
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        target.contains(convert(point, from: superview)) ? self : nil
+    }
+    override func mouseDown(with event: NSEvent) { onScan?() }
+    override func accessibilityPerformPress() -> Bool { onScan?(); return true }
+
+    private var pointerInside: Bool {
+        guard let window else { return false }
+        return target.contains(convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil))
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        resetHover()
+        guard hoverMode else { return }
+        let area = NSTrackingArea(rect: target, options: [.activeAlways, .mouseEnteredAndExited],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    func resetHover() {
+        dwell?.cancel()
+        hover.reset(pointerInside: pointerInside)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        guard hover.enter() else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.pointerInside, self.window?.isVisible == true else { return }
+            self.onScan?()
+        }
+        dwell = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        dwell?.cancel()
+        hover.exit()
+    }
+}
+
 final class HUD: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     var clickView: ClickView!
@@ -215,11 +275,48 @@ final class HUD: NSObject, NSApplicationDelegate {
     var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     var commandBuffer = Data()
     var lockScreenSpace: LockScreenSpaceBridge?
+    var standbyView: StandbyView?
+    var screenScale: CGFloat = 0
+    private let standbyBodyHeight: CGFloat = 30
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { quit(); return }
+        if requestedLockMode {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(displayChanged),
+                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(displayChanged),
+                name: NSWorkspace.screensDidWakeNotification, object: nil)
+        }
+        if let screen = selectedScreen() {
+            present(on: screen)
+        } else if !standbyMode {
+            quit()
+            return
+        }
+        if previewMode && !standbyMode {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.succeed() }
+        } else if !previewMode {
+            listenStdin()
+        }
+        if !standbyMode || previewMode {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.quit() }
+        }
+    }
+
+    private func frame(for geometry: IslandGeometry) -> CGRect {
+        guard standbyMode else { return geometry.windowFrame }
+        let width = standbyWidth(geometry)
+        let height = geometry.attachmentHeight + standbyBodyHeight
+        return CGRect(x: geometry.windowFrame.midX - width / 2, y: geometry.windowFrame.maxY - height,
+                      width: width, height: height)
+    }
+
+    private func standbyWidth(_ geometry: IslandGeometry) -> CGFloat { max(198, geometry.closedWidth + 32) }
+
+    private func present(on screen: NSScreen) {
         geometry = IslandGeometry(screen: screen)
-        window = IslandWindow(contentRect: geometry.windowFrame,
+        window = IslandWindow(contentRect: frame(for: geometry),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.title = "Mugshot Face ID"
         window.isOpaque = false
@@ -229,7 +326,62 @@ final class HUD: NSObject, NSApplicationDelegate {
         // L'ombre suit le contour animé, plutôt que le rectangle de la fenêtre.
         window.hasShadow = false
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+        configureContents(on: screen)
+        window.orderFrontRegardless()
+        standbyView?.resetHover()
 
+        if lockScreenMode && !previewMode {
+            lockScreenSpace = LockScreenSpaceBridge()
+            lockScreenSpace?.attach(window)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) { [weak self] in
+                guard let self, !self.dismissing, self.selectedScreen() != nil else { return }
+                self.lockScreenSpace?.attach(self.window)
+                self.window.orderFrontRegardless()
+            }
+        }
+    }
+
+    private func selectedScreen() -> NSScreen? {
+        if requestedLockMode {
+            let preference = ProcessInfo.processInfo.environment[FusionDisplay.preferenceKey] ?? FusionDisplay.automatic
+            return FusionDisplay.screen(preference: preference)
+        }
+        return NSScreen.main ?? NSScreen.screens.first
+    }
+
+    @objc private func displayChanged() {
+        guard let screen = selectedScreen() else {
+            standbyView?.resetHover()
+            window?.orderOut(nil)
+            return
+        }
+        guard let window else { present(on: screen); return }
+        let next = IslandGeometry(screen: screen)
+        let layoutChanged = next.windowFrame != geometry.windowFrame || next.notch != geometry.notch
+            || screen.backingScaleFactor != screenScale
+        if layoutChanged {
+            standbyView?.resetHover()
+            if done {
+                // Finish the current animation at the new location without restarting the scan.
+                let center = next.windowFrame.midX
+                let frame = window.frame
+                window.setFrameOrigin(CGPoint(x: center - frame.width / 2, y: next.windowFrame.maxY - frame.height))
+            } else {
+                geometry = next
+                window.setFrame(frame(for: geometry), display: false)
+                configureContents(on: screen)
+            }
+            lockScreenSpace?.attach(window)
+        }
+        if layoutChanged || !window.isVisible {
+            window.orderFrontRegardless()
+            standbyView?.resetHover()
+        }
+    }
+
+    private func configureContents(on screen: NSScreen) {
+        screenScale = screen.backingScaleFactor
+        if standbyMode { configureStandby(); return }
         clickView = ClickView(frame: CGRect(origin: .zero, size: geometry.canvasSize))
         clickView.onClick = { [weak self] in self?.cancel() }
         clickView.containsPoint = { [weak self] point in
@@ -242,28 +394,47 @@ final class HUD: NSObject, NSApplicationDelegate {
         clickView.setAccessibilityHelp(T("Use password", "Utiliser le mot de passe"))
         clickView.wantsLayer = true
         window.contentView = clickView
-        buildLayers(in: clickView.layer!, scale: screen.backingScaleFactor)
-        window.orderFrontRegardless()
-
-        if lockScreenMode && !previewMode {
-            lockScreenSpace = LockScreenSpaceBridge()
-            lockScreenSpace?.attach(window)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) { [weak self] in
-                guard let self, !self.dismissing else { return }
-                self.lockScreenSpace?.attach(self.window)
-                self.window.orderFrontRegardless()
-            }
-        }
-
+        buildLayers(in: clickView.layer!, scale: screenScale)
         appear()
         startScanning()
-        if previewMode {
-            // Aperçu visuel uniquement : aucune caméra ni demande d'authentification.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.succeed() }
-        } else {
-            listenStdin()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.quit() }
+    }
+
+    private func configureStandby() {
+        let width = standbyWidth(geometry)
+        let height = standbyBodyHeight + geometry.attachmentHeight
+        let title = T("Unlock with Mugshot", "Déverrouiller avec Mugshot")
+        let target = CGRect(x: 0, y: 0, width: width, height: standbyBodyHeight)
+        let view = StandbyView(frame: CGRect(x: 0, y: 0, width: width, height: height), target: target)
+        view.onScan = { [weak self] in self?.requestScan() }
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.button)
+        view.setAccessibilityLabel(title)
+        view.wantsLayer = true
+        window.contentView = view
+        standbyView = view
+
+        let background = CAShapeLayer()
+        background.frame = CGRect(x: width / 2 - geometry.centerX, y: height - geometry.canvasSize.height,
+                                  width: geometry.canvasSize.width, height: geometry.canvasSize.height)
+        background.path = geometry.layerPath(width: width, bodyHeight: standbyBodyHeight)
+        background.fillColor = NSColor.black.cgColor
+        view.layer?.addSublayer(background)
+
+        let text = CATextLayer()
+        text.string = title
+        text.alignmentMode = .center
+        text.foregroundColor = GREEN.cgColor
+        text.fontSize = 12
+        text.contentsScale = screenScale
+        text.frame = CGRect(x: target.minX, y: target.midY - 8, width: target.width, height: 16)
+        view.layer?.addSublayer(text)
+    }
+
+    private func requestScan() {
+        guard !done else { return }
+        done = true
+        if !previewMode { FileHandle.standardOutput.write(Data("SCAN\n".utf8)) }
+        quit()
     }
 
     func buildLayers(in host: CALayer, scale: CGFloat) {
@@ -621,6 +792,10 @@ final class HUD: NSObject, NSApplicationDelegate {
 
     // ---------- protocole du daemon (inchangé) ----------
     func command(_ line: String) {
+        if standbyMode {
+            if line == "QUIT" { quit() }
+            return
+        }
         switch line.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
         case "SUCCESS", "OK": succeed()
         case "FAIL": failed()
@@ -656,8 +831,13 @@ final class HUD: NSObject, NSApplicationDelegate {
     }
 }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-let hud = HUD()
-app.delegate = hud
-app.run()
+@main
+struct FusionApplication {
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let hud = HUD()
+        app.delegate = hud
+        withExtendedLifetime(hud) { app.run() }
+    }
+}

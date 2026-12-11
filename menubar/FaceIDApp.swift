@@ -50,10 +50,12 @@ struct MenuHeader: View {
     var enrolled: Bool
     var sudoEnabled: Bool
     var lockScreenEnabled: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     private var terminalReady: Bool { running && enrolled && sudoEnabled }
     private var activeCount: Int { [lockScreenEnabled, terminalReady].filter { $0 }.count }
-    private var accent: Color { activeCount > 0 && enrolled ? Brand.green : .orange }
+    private var green: Color { colorScheme == .dark ? Brand.green : Brand.statusGreen }
+    private var accent: Color { activeCount > 0 && enrolled ? green : .orange }
     private var label: String {
         if !enrolled { return L("menu.status.noface") }
         if activeCount == 2 { return L("menu.status.ready") }
@@ -62,12 +64,10 @@ struct MenuHeader: View {
         return L("menu.status.setup")
     }
 
-    private func capability(_ title: String, symbol: String, ready: Bool) -> some View {
+    private func capability(_ title: String, glyph: MugshotGlyph, ready: Bool) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(ready ? Brand.green : Color.secondary)
-                .frame(width: 18)
+            MugshotIcon(glyph: glyph, size: 18)
+                .foregroundStyle(ready ? green : Color.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -83,11 +83,7 @@ struct MenuHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 11) {
-                if let img = Brand.logo() {
-                    Image(nsImage: img)
-                        .resizable()
-                        .frame(width: 36, height: 36)
-                }
+                MugshotMascot(size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Mugshot").font(.system(size: 15, weight: .bold))
                     HStack(spacing: 5) {
@@ -104,10 +100,10 @@ struct MenuHeader: View {
             Divider().opacity(0.7)
 
             HStack(spacing: 12) {
-                capability(L("menu.capability.lock"), symbol: "lock.fill",
+                capability(L("menu.capability.lock"), glyph: .session,
                            ready: lockScreenEnabled)
                 Divider().frame(height: 30)
-                capability(L("menu.capability.terminal"), symbol: "terminal.fill",
+                capability(L("menu.capability.terminal"), glyph: .terminal,
                            ready: terminalReady)
             }
         }
@@ -373,6 +369,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
 
     private func menuSymbol(_ name: String) -> NSImage? {
+        switch name {
+        case "gearshape": return MugshotGlyph.preferences.menuImage()
+        default: break
+        }
         let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
         image?.isTemplate = true
         return image
@@ -452,8 +452,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
                                         self?.openEnrollment(appending: appending)
                                     },
                                     onApply: { [weak self] in self?.restartDaemon() })
-            let win = brandedWindow(width: 460, height: 700, titled: true)
+            let win = brandedWindow(width: SettingsView.size.width, height: SettingsView.size.height, titled: true)
             win.title = "Mugshot"
+            win.appearance = NSAppearance(named: .aqua)
             win.contentView = NSHostingView(rootView: view)
             settingsWC = NSWindowController(window: win)
         }

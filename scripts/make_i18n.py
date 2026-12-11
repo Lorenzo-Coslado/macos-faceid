@@ -369,6 +369,40 @@ TR = {
     "set.section.lockscreen": {
         "en": "Lock screen", "fr": "Écran verrouillé",
     },
+    "set.lockscreen.lid.behavior": {
+        "en": "Mugshot looks for your face when you open your locked MacBook.",
+        "fr": "Mugshot cherche votre visage quand vous ouvrez votre MacBook alors qu’il est verrouillé.",
+    },
+    "set.lockscreen.click.behavior": {
+        "en": "After locking manually, click “Unlock with Mugshot” at the top of the screen.",
+        "fr": "Après un verrouillage manuel, cliquez sur « Déverrouiller avec Mugshot » en haut de l’écran.",
+    },
+    "set.lockscreen.hover": {
+        "en": "Start recognition without clicking", "fr": "Lancer la reconnaissance sans cliquer",
+    },
+    "set.lockscreen.hover.help": {
+        "en": "Leave the pointer on “Unlock with Mugshot” for a moment.",
+        "fr": "Laissez le pointeur un instant sur « Déverrouiller avec Mugshot ».",
+    },
+    "set.lockscreen.display": {
+        "en": "Show the unlock button on", "fr": "Afficher le bouton de déverrouillage sur",
+    },
+    "set.lockscreen.display.auto": {
+        "en": "Automatic", "fr": "Automatique",
+    },
+    "set.lockscreen.display.builtin": {
+        "en": "Mac display", "fr": "Écran du Mac",
+    },
+    "set.lockscreen.display.external": {
+        "en": "External display", "fr": "Écran externe",
+    },
+    "set.lockscreen.display.external.number": {
+        "en": "External display %d", "fr": "Écran externe %d",
+    },
+    "set.lockscreen.display.fallback": {
+        "en": "Your preferred display is disconnected.",
+        "fr": "Votre écran préféré est déconnecté.",
+    },
     "set.lockscreen.on": {
         "en": "Face unlock enabled", "fr": "Déverrouillage facial activé",
     },
@@ -955,6 +989,27 @@ TR = {
     },
 
     # ---- apparences multiples ----
+    "appearance.examples": {
+        "en": "Appearance examples", "fr": "Exemples d’apparence", "es": "Ejemplos de apariencia",
+        "de": "Beispiele für das Aussehen", "it": "Esempi di aspetto", "pt-BR": "Exemplos de aparência",
+        "nl": "Uiterlijkvoorbeelden", "ja": "容姿の例", "zh-Hans": "外观示例",
+        "ko": "모습 예시", "ru": "Примеры внешности",
+    },
+    "appearance.glasses": {
+        "en": "Glasses", "fr": "Lunettes", "es": "Gafas", "de": "Brille", "it": "Occhiali",
+        "pt-BR": "Óculos", "nl": "Bril", "ja": "メガネ", "zh-Hans": "眼镜",
+        "ko": "안경", "ru": "Очки",
+    },
+    "appearance.moustache": {
+        "en": "Moustache", "fr": "Moustache", "es": "Bigote", "de": "Schnurrbart",
+        "it": "Baffi", "pt-BR": "Bigode", "nl": "Snor", "ja": "口ひげ", "zh-Hans": "小胡子",
+        "ko": "콧수염", "ru": "Усы",
+    },
+    "appearance.cap": {
+        "en": "Cap", "fr": "Casquette", "es": "Gorra", "de": "Kappe",
+        "it": "Cappellino", "pt-BR": "Boné", "nl": "Pet", "ja": "キャップ",
+        "zh-Hans": "鸭舌帽", "ko": "모자", "ru": "Кепка",
+    },
     "set.face.append": {
         "en": "Add an appearance…", "fr": "Ajouter une apparence…",
         "es": "Añadir una apariencia…", "de": "Aussehen hinzufügen…",
@@ -962,19 +1017,6 @@ TR = {
         "nl": "Uiterlijk toevoegen…", "ja": "容姿を追加…",
         "zh-Hans": "添加一种外观…", "ko": "다른 모습 추가…",
         "ru": "Добавить внешность…",
-    },
-    "set.face.append.desc": {
-        "en": "glasses, a beard, evening light",
-        "fr": "lunettes, barbe, lumière du soir",
-        "es": "gafas, barba, luz de la tarde",
-        "de": "Brille, Bart, Abendlicht",
-        "it": "occhiali, barba, luce serale",
-        "pt-BR": "óculos, barba, luz da noite",
-        "nl": "bril, baard, avondlicht",
-        "ja": "メガネ、ひげ、夕方の照明",
-        "zh-Hans": "眼镜、胡子、傍晚光线",
-        "ko": "안경, 수염, 저녁 조명",
-        "ru": "очки, борода, вечерний свет",
     },
     "onb.title.append": {
         "en": "Add an Appearance", "fr": "Ajouter une apparence",
@@ -985,35 +1027,56 @@ TR = {
         "ru": "Добавить внешность",
     },
     "onb.intro.append": {
-        "en": "This adds to your enrolled face instead of replacing it. Useful with "
-              "glasses on, a new beard, or in the light you usually work in.",
-        "fr": "Ceci s'ajoute à votre visage enregistré au lieu de le remplacer. Utile "
-              "avec des lunettes, une nouvelle barbe, ou dans la lumière où vous "
-              "travaillez d'habitude.",
-        "es": "Esto se añade a tu rostro registrado en lugar de reemplazarlo. Útil con "
-              "gafas, una barba nueva o con la luz en la que sueles trabajar.",
-        "de": "Das ergänzt dein erfasstes Gesicht, statt es zu ersetzen. Nützlich mit "
-              "Brille, neuem Bart oder in deinem üblichen Arbeitslicht.",
-        "it": "Si aggiunge al volto registrato invece di sostituirlo. Utile con gli "
-              "occhiali, una barba nuova o con la luce in cui lavori di solito.",
-        "pt-BR": "Isso soma ao rosto já registrado em vez de substituí-lo. Útil de óculos, "
-                 "com barba nova ou na luz em que você costuma trabalhar.",
-        "nl": "Dit komt bij je vastgelegde gezicht in plaats van het te vervangen. Handig "
-              "met een bril, een nieuwe baard of in je gebruikelijke werklicht.",
-        "ja": "登録済みの顔を置き換えるのではなく追加します。メガネをかけたとき、ひげを"
-              "伸ばしたとき、いつも作業する照明のもとで役立ちます。",
-        "zh-Hans": "这会在已录入的面容上追加，而不是替换。戴眼镜、留了胡子，或在你常用的光线下很有用。",
-        "ko": "등록된 얼굴을 대체하지 않고 추가합니다. 안경을 썼을 때, 수염이 생겼을 때, "
-              "평소 작업하는 조명에서 유용합니다.",
-        "ru": "Это дополняет зарегистрированное лицо, а не заменяет его. Пригодится в "
-              "очках, с новой бородой или при вашем обычном освещении.",
+        "en": "Capture how you look now. Your previous appearances are kept.",
+        "fr": "Enregistrez votre apparence actuelle. Vos captures précédentes sont conservées.",
+        "es": "Registra tu apariencia actual. Se conservarán las anteriores.",
+        "de": "Erfasse dein aktuelles Aussehen. Frühere Aufnahmen bleiben erhalten.",
+        "it": "Registra il tuo aspetto attuale. Le acquisizioni precedenti vengono conservate.",
+        "pt-BR": "Registre sua aparência atual. As capturas anteriores serão mantidas.",
+        "nl": "Leg je huidige uiterlijk vast. Eerdere opnamen blijven bewaard.",
+        "ja": "今の容姿を登録します。以前の登録はそのまま残ります。",
+        "zh-Hans": "录入你现在的外观。之前录入的外观会保留。",
+        "ko": "현재 모습을 등록하세요. 이전에 등록한 모습은 그대로 유지됩니다.",
+        "ru": "Запишите свою внешность сейчас. Предыдущие записи сохранятся.",
     },
 
-    # ---- bandeau d'état de la fenêtre principale ----
+    # ---- accueil Mugshot ----
+    "home.back": {
+        "en": "Home", "fr": "Accueil", "es": "Inicio", "de": "Übersicht", "it": "Home",
+        "pt-BR": "Início", "nl": "Overzicht", "ja": "ホーム", "zh-Hans": "主页",
+        "ko": "홈", "ru": "Главная",
+    },
+    "home.face": {
+        "en": "Face", "fr": "Visage", "es": "Rostro", "de": "Gesicht", "it": "Volto",
+        "pt-BR": "Rosto", "nl": "Gezicht", "ja": "顔", "zh-Hans": "面容",
+        "ko": "얼굴", "ru": "Лицо",
+    },
+    "home.session": {
+        "en": "macOS Session", "fr": "Session macOS", "es": "Sesión de macOS",
+        "de": "macOS-Sitzung", "it": "Sessione macOS", "pt-BR": "Sessão do macOS",
+        "nl": "macOS-sessie", "ja": "macOSセッション", "zh-Hans": "macOS 会话",
+        "ko": "macOS 세션", "ru": "Сеанс macOS",
+    },
+    "home.enrolled": {
+        "en": "Registered", "fr": "Enregistré", "es": "Registrado", "de": "Erfasst",
+        "it": "Registrato", "pt-BR": "Registrado", "nl": "Vastgelegd", "ja": "登録済み",
+        "zh-Hans": "已录入", "ko": "등록됨", "ru": "Зарегистрировано",
+    },
+    "home.session.on": {
+        "en": "On", "fr": "Activée", "es": "Activada", "de": "Aktiv", "it": "Attiva",
+        "pt-BR": "Ativada", "nl": "Aan", "ja": "オン", "zh-Hans": "已开启",
+        "ko": "켜짐", "ru": "Включён",
+    },
+    "home.terminal.on": {
+        "en": "On", "fr": "Activé", "es": "Activado", "de": "Aktiv", "it": "Attivo",
+        "pt-BR": "Ativado", "nl": "Aan", "ja": "オン", "zh-Hans": "已开启",
+        "ko": "켜짐", "ru": "Включён",
+    },
     "banner.ready.title": {
-        "en": "Ready", "fr": "Prêt", "es": "Listo", "de": "Bereit", "it": "Pronto",
-        "pt-BR": "Pronto", "nl": "Klaar", "ja": "準備完了", "zh-Hans": "已就绪",
-        "ko": "준비됨", "ru": "Готово",
+        "en": "Mugshot is ready", "fr": "Mugshot est prêt", "es": "Mugshot está listo",
+        "de": "Mugshot ist bereit", "it": "Mugshot è pronto", "pt-BR": "Mugshot está pronto",
+        "nl": "Mugshot is klaar", "ja": "Mugshot の準備ができました", "zh-Hans": "Mugshot 已就绪",
+        "ko": "Mugshot 준비 완료", "ru": "Mugshot готов",
     },
     "banner.ready.detail": {
         "en": "sudo unlocks with your face.",
@@ -1029,9 +1092,10 @@ TR = {
         "ru": "sudo разблокируется вашим лицом.",
     },
     "banner.ready.action": {
-        "en": "Test", "fr": "Tester", "es": "Probar", "de": "Testen", "it": "Prova",
-        "pt-BR": "Testar", "nl": "Testen", "ja": "テスト", "zh-Hans": "测试",
-        "ko": "테스트", "ru": "Проверить",
+        "en": "Test Recognition", "fr": "Tester la reconnaissance", "es": "Probar el reconocimiento",
+        "de": "Erkennung testen", "it": "Prova il riconoscimento", "pt-BR": "Testar reconhecimento",
+        "nl": "Herkenning testen", "ja": "認識をテスト", "zh-Hans": "测试识别",
+        "ko": "인식 테스트", "ru": "Проверить распознавание",
     },
     "banner.accessibility.detail": {
         "en": "Allow Mugshot to type your password on the lock screen.",

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // Simulate macOS granting event posting while the AX query still reports false.
@@ -8,10 +9,17 @@ func AXIsProcessTrusted() -> Bool { axTrusted }
 func CGPreflightPostEventAccess() -> Bool { postTrusted }
 func CGRequestPostEventAccess() -> Bool { requests += 1; return false }
 
-final class Settings {
+final class Settings: ObservableObject {
     static let shared = Settings()
     var screenUnlockEnabled = false
+    var hud = false
+    var scanOnHover = false
+    var lockHUDDisplay = FusionDisplay.automatic
     var env: [String: String] { [:] }
+}
+enum Paths {
+    static var helpersDir: String { "/nonexistent" }
+    static var childEnv: [String: String] { [:] }
 }
 enum Status { static var enrolled: Bool { false } }
 enum LoginPasswordStore {

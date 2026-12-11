@@ -1,5 +1,5 @@
 // Native visual QA without camera access or changes to the enrolled face.
-// Compile with Branding.swift, EnrollmentStream.swift and Onboarding.swift.
+// Compile with Branding.swift, MugshotArtwork.swift, EnrollmentStream.swift and Onboarding.swift.
 import AppKit
 import SwiftUI
 

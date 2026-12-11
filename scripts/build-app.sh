@@ -97,15 +97,18 @@ swiftc -O -swift-version 5 \
   -target "$MUGSHOT_SWIFT_TARGET" \
   -o "$APP/Contents/MacOS/Mugshot" \
   "$HERE/menubar/Branding.swift" \
+  "$HERE/menubar/MugshotArtwork.swift" \
   "$HERE/menubar/Onboarding.swift" \
   "$HERE/menubar/EnrollmentStream.swift" \
   "$HERE/menubar/SettingsView.swift" \
+  "$HERE/menubar/LockScreenDisplaysView.swift" \
   "$HERE/menubar/SetupFlow.swift" \
   "$HERE/menubar/SetupSheet.swift" \
   "$HERE/menubar/Uninstaller.swift" \
   "$HERE/menubar/HelperManager.swift" \
   "$HERE/menubar/LoginPasswordStore.swift" \
   "$HERE/menubar/LockScreenUnlockCoordinator.swift" \
+  "$HERE/menubar/LockScreenTriggerPolicy.swift" "$HERE/helpers/FusionDisplay.swift" \
   "$HERE/menubar/LockScreenSetup.swift" \
   "$HERE/menubar/LegacyAgentMigration.swift" \
   "$HERE/helpertool/HelperProtocol.swift" \

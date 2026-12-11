@@ -219,7 +219,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                Text("Face ID").font(.system(size: 14, weight: .medium))
+                Text("Mugshot").font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.white.opacity(0.65))
                 Spacer()
                 Button(action: onCancel) {
@@ -229,9 +229,14 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel(L("onb.close"))
             }
-            scanner
+            if c.phase == .intro && c.appending {
+                MugshotAppearancePreview(size: 110)
+                    .frame(height: 252)
+            } else {
+                scanner
+            }
             VStack(spacing: 8) {
-                Text(title).font(.system(size: 21, weight: .semibold))
+                Text(title).font(.system(size: 20, weight: .semibold))
                     .multilineTextAlignment(.center)
                 Text(detail).font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.62))
@@ -266,6 +271,8 @@ struct OnboardingView: View {
                     .accessibilityLabel(L("onb.preview"))
             } else if c.phase == .scanning {
                 ProgressView().controlSize(.small).tint(.white)
+            } else if c.phase == .intro {
+                MugshotMascot(size: 104)
             } else {
                 Image(systemName: c.phase == .done ? "checkmark" : c.phase == .failed ? "exclamationmark" : "faceid")
                     .font(.system(size: c.phase == .done ? 65 : 72, weight: .light))
@@ -290,7 +297,7 @@ struct OnboardingView: View {
 
     private var detail: String {
         switch c.phase {
-        case .intro: return L("onb.scan.intro")
+        case .intro: return L(c.appending ? "onb.intro.append" : "onb.scan.intro")
         case .scanning: return L("onb.scan.hint.\(c.hint)")
         case .betweenPasses: return L("onb.scan.again")
         case .done: return L("onb.done.body")
@@ -340,21 +347,9 @@ struct OnboardingView: View {
     private func action(_ label: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Text(label).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 42)
-                .background(Brand.green, in: RoundedRectangle(cornerRadius: 13))
+                .foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 38)
+                .background(Brand.actionFill, in: RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain).keyboardShortcut(.defaultAction)
     }
-}
-
-/// Fond « verre » réutilisable.
-struct VisualEffect: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
-        v.material = .underWindowBackground
-        v.blendingMode = .behindWindow
-        v.state = .active
-        return v
-    }
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
