@@ -47,10 +47,11 @@ enum LockScreenDestination {
 /// while the secret was being read. The sender receives an explicit process ID.
 enum LockScreenPasswordDelivery {
     @discardableResult
-    static func deliver(load: () -> Data?, target: () -> pid_t?, post: (Data, pid_t) -> Void) -> Bool {
-        guard let destination = target(), var data = load() else { return false }
+    static func deliver(load: () -> Data?, target: () -> pid_t?,
+                        canDeliver: () -> Bool = { true }, post: (Data, pid_t) -> Void) -> Bool {
+        guard let destination = target(), canDeliver(), var data = load() else { return false }
         defer { data.resetBytes(in: 0..<data.count) }
-        guard target() == destination else { return false }
+        guard target() == destination, canDeliver() else { return false }
         post(data, destination)
         return true
     }
@@ -343,7 +344,11 @@ final class LockScreenUnlockCoordinator {
                 guard requested, self.running, !self.systemSleeping, self.sessionCanScan,
                       Settings.shared.hud, FusionDisplay.hasAwakeScreen,
                       let attempt = self.policy.beginManual() else { return }
-                self.scan(attempt)
+                // Fusion may receive a click before the global input timer does.
+                let keyPressCount = Settings.shared.scanOnLockInput
+                    ? (self.lockInputTrigger?.keyPressCountAtLock ?? LockScreenInput.keyPressCount)
+                    : nil
+                self.scan(attempt, protectingKeyPressCount: keyPressCount)
             }
         }
         do {
@@ -379,12 +384,11 @@ final class LockScreenUnlockCoordinator {
            result.out.split(whereSeparator: \.isWhitespace).contains("OK") {
             LockScreenPasswordDelivery.deliver(load: LoginPasswordStore.load, target: {
                 guard self.policy.isCurrent(attempt), !self.systemSleeping, self.sessionCanScan,
-                      FusionDisplay.hasAwakeScreen, let destination = LockScreenDestination.current() else { return nil }
-                if let protectingKeyPressCount {
-                    guard Settings.shared.scanOnLockInput,
-                          LockScreenInput.keyPressCount == protectingKeyPressCount else { return nil }
-                }
-                return destination
+                      FusionDisplay.hasAwakeScreen else { return nil }
+                return LockScreenDestination.current()
+            }, canDeliver: {
+                guard let protectingKeyPressCount else { return true }
+                return Settings.shared.scanOnLockInput && LockScreenInput.keyPressCount == protectingKeyPressCount
             }, post: Self.postPassword)
         }
         policy.finish(attempt)

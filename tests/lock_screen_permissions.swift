@@ -75,6 +75,14 @@ struct PermissionTests {
         precondition(!LockScreenPasswordDelivery.deliver(load: { destination = 615; return secret },
                                                        target: { destination }, post: { _, _ in posts += 1 }),
                      "A changed destination must cancel delivery")
+        var userTyping = false
+        precondition(!LockScreenPasswordDelivery.deliver(load: { userTyping = true; return secret },
+                                                        target: { 614 }, canDeliver: { !userTyping },
+                                                        post: { _, _ in posts += 1 }),
+                     "A Fusion click must give way if the user types during password retrieval")
+        precondition(!LockScreenPasswordDelivery.deliver(load: { preconditionFailure("Do not read a password while the user is typing") },
+                                                        target: { 614 }, canDeliver: { !userTyping },
+                                                        post: { _, _ in posts += 1 }))
         precondition(posts == 1, "Rejected deliveries must never emit keyboard events")
         print("OK: Accessibility or keyboard posting grant is accepted; prompts are deduplicated")
         print("OK: password targets loginwindow; session changes during Keychain lookup cancel delivery")

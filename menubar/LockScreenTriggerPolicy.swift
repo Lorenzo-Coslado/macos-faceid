@@ -111,7 +111,7 @@ struct LockScreenInput {
 
 struct LockScreenInputTrigger {
     private let shortcut: LockScreenShortcut
-    private let keyPresses: UInt32
+    let keyPressCountAtLock: UInt32
     private var previous: LockScreenInput
     private var shortcutPressed = false
     private var pendingUntil: TimeInterval?
@@ -119,7 +119,7 @@ struct LockScreenInputTrigger {
 
     init(initial: LockScreenInput, shortcut: LockScreenShortcut = .defaultShortcut) {
         self.shortcut = shortcut
-        keyPresses = initial.keyPresses
+        keyPressCountAtLock = initial.keyPresses
         previous = initial
     }
 
@@ -128,13 +128,13 @@ struct LockScreenInputTrigger {
         previous = input
         pendingUntil = nil
         shortcutPressed = false
-        if input.keyPresses != keyPresses { isWaiting = false }
+        if input.keyPresses != keyPressCountAtLock { isWaiting = false }
     }
 
     mutating func observe(_ input: LockScreenInput, now: TimeInterval, canScan: Bool) -> Bool {
         guard isWaiting else { return false }
         // Any non-modifier input could be part of the password in loginwindow.
-        guard input.keyPresses == keyPresses else { isWaiting = false; return false }
+        guard input.keyPresses == keyPressCountAtLock else { isWaiting = false; return false }
         defer { previous = input }
         if let pendingUntil, now >= pendingUntil { self.pendingUntil = nil }
         let modifiersMatch = input.modifiers == shortcut.modifiers
