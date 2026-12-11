@@ -25,9 +25,25 @@ def digest(path):
         return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
+def validate_dmg_payload(dmg, expected_executable):
+    with tempfile.TemporaryDirectory(prefix='mugshot-dmg-verify-') as folder:
+        mount = Path(folder)
+        run(['hdiutil', 'attach', dmg, '-readonly', '-nobrowse', '-noautoopen',
+             '-mountpoint', mount])
+        try:
+            payload = mount / 'Mugshot.app'
+            run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', payload])
+            if digest(payload / 'Contents/MacOS/Mugshot') != expected_executable:
+                raise ValueError('DMG contains a different executable')
+        finally:
+            run(['hdiutil', 'detach', mount])
+
+
 def validate(version, build, commit):
     dist = ROOT / 'dist'
     app = dist / 'Mugshot.app'
+    dmg = dist / 'Mugshot.dmg'
+    pkg = dist / 'Mugshot.pkg'
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     if (info['CFBundleShortVersionString'], info['CFBundleVersion']) != (version, build):
         raise ValueError('Artifact version/build differs from the requested release')
@@ -38,13 +54,14 @@ def validate(version, build, commit):
         raise ValueError('Release app requires hardened runtime and a secure timestamp')
     team = re.search(r'^TeamIdentifier=(.+)$', details, re.M).group(1)
     run([sys.executable, ROOT / 'scripts/bundle-permissions.py', app])
-    for artifact, kind in [(app, 'exec'), (dist / 'Mugshot.dmg', 'open'), (dist / 'Mugshot.pkg', 'install')]:
+    for artifact, kind in [(app, 'exec'), (dmg, 'open'), (pkg, 'install')]:
         run(['xcrun', 'stapler', 'validate', artifact])
         args = ['spctl', '-a', '-vv', '-t', kind]
         if kind == 'open':
             args += ['--context', 'context:primary-signature']
         run(args + [artifact])
-    pkg = dist / 'Mugshot.pkg'
+    app_sha256 = digest(app / 'Contents/MacOS/Mugshot')
+    validate_dmg_payload(dmg, app_sha256)
     signature = run(['pkgutil', '--check-signature', pkg])
     if not re.search(r'Developer ID Installer: .*\(' + re.escape(team) + r'\)', signature):
         raise ValueError('Package must use the same Developer ID team as the app')
@@ -54,14 +71,14 @@ def validate(version, build, commit):
         payload = expanded / 'app.pkg/Payload/Applications/Mugshot.app'
         run([sys.executable, ROOT / 'scripts/bundle-permissions.py', payload])
         run(['codesign', '--verify', '--deep', '--strict', payload])
-        if digest(payload / 'Contents/MacOS/Mugshot') != digest(app / 'Contents/MacOS/Mugshot'):
+        if digest(payload / 'Contents/MacOS/Mugshot') != app_sha256:
             raise ValueError('Package contains a different executable')
         metadata = (expanded / 'app.pkg/Scripts/expected-app-sha256').read_text().strip()
-        if metadata != digest(app / 'Contents/MacOS/Mugshot'):
+        if metadata != app_sha256:
             raise ValueError('Installer payload verification metadata is stale')
     return {
         'version': version, 'build': build, 'commit': commit, 'team': team,
-        'app_sha256': digest(app / 'Contents/MacOS/Mugshot'),
+        'app_sha256': app_sha256,
         'artifacts': {name: digest(dist / name) for name in ['Mugshot.dmg', 'Mugshot.pkg']},
     }
 

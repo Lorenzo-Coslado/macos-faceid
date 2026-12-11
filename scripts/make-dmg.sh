@@ -30,10 +30,9 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== Staging =="
-cp -R "$APP" "$STAGE/"
-# Hide the .app extension so the window reads "Mugshot" regardless of the viewer's
-# Finder preferences.
-SetFile -a E "$STAGE/$APP_NAME" 2>/dev/null || true
+# Sparkle installs this copy of the signed bundle. FinderInfo, including the
+# flag that hides the extension, makes codesign --strict reject that copy.
+ditto --norsrc --noextattr --noqtn "$APP" "$STAGE/$APP_NAME"
 ln -s /Applications "$STAGE/Applications"
 mkdir -p "$STAGE/.background"
 # Multi-resolution TIFF so the backdrop stays sharp on Retina.

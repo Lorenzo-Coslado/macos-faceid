@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-11
+
+### Fixed
+
+- Sparkle updates preserve strict code-signature verification. The disk image
+  ships the signed app without the Finder metadata that hid its file extension.
+
 ## [1.4.0] - 2026-12-11
 
 ### Changed
@@ -295,7 +302,8 @@ checks and for adding the deployment-target audit ([#5](https://github.com/Loren
 - The PAM rule is `sufficient`: any failure falls back to the password, no lockout.
 - Face embeddings stay local and never leave the machine.
 
-[Unreleased]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.3.0...v1.3.1
 [1.1.0]: https://github.com/Lorenzo-Coslado/macos-faceid/compare/v1.0.3...v1.1.0

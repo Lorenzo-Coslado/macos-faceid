@@ -24,8 +24,9 @@ MARKETING_VERSION=1.2.0 BUILD_VERSION=9 bash scripts/build-release.sh
 
 The output is `dist/Mugshot.app`, `Mugshot.dmg`, `Mugshot.pkg`, `SHA256SUMS`
 and `release-manifest.json`. The manifest binds artifact hashes to the source
-commit. Verification checks the real package payload as well as the staged app:
-code resources must remain readable when root owns the installed bundle.
+commit. Verification mounts the DMG read-only and checks the signature of the
+app Sparkle installs. It also checks the installer payload and verifies that
+code resources remain readable when root owns the installed bundle.
 
 If Apple's submission is interrupted, preserve the signed artifacts and use:
 
